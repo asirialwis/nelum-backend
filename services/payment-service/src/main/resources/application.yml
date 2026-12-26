@@ -1,0 +1,39 @@
+server.port: 8084
+spring:
+  application.name: payment-service
+  config.import:
+    - classpath:platform-defaults.yml
+    - optional:file:./.env[.properties]
+    - optional:file:../../.env[.properties]
+  datasource:
+    username: PAYMENT_SVC
+    password: ${PAYMENT_DB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+        max.block.ms: 5000
+  security.oauth2.client:
+    registration.nelum:
+      client-id: payment-service
+      client-secret: ${PAYMENT_CLIENT_SECRET}
+      authorization-grant-type: client_credentials
+    provider.nelum.token-uri: ${IDENTITY_URL:http://localhost:8081}/oauth2/token
+
+nelum.payment:
+  identity-url: ${IDENTITY_URL:http://localhost:8081}
+  account-url: ${ACCOUNT_URL:http://localhost:8083}
+  own-bank-code: "9001"
+  authorisation-window: 15m
+  daily-limit: 1000000      # bank policy, per customer; own-account transfers do not count
+  cefts-max-amount: 5000000 # network ceiling, see docs/research.md
+  cefts-fee: 25
+
+---
+spring:
+  config.activate.on-profile: local
+  flyway.locations: classpath:db/migration,classpath:db/seed
