@@ -36,7 +36,8 @@ request even if you review it yourself.
 
 ## 5. Operations
 
-- [ ] Traces with OpenTelemetry, dashboards in Grafana. Metrics are already at `/actuator/prometheus`.
+- [ ] Alerts in Grafana, for example when 5xx responses rise.
+- [ ] Traces with OpenTelemetry and Tempo, metrics with Prometheus. Metrics are already at `/actuator/prometheus`.
 - [ ] Circuit breakers and bulkheads with Resilience4j.
 - [ ] Kubernetes manifests or a Helm chart, with autoscaling.
 - [ ] Secrets in Vault, with a Vault `KeyWrapper`.

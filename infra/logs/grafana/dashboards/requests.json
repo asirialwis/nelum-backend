@@ -1,0 +1,223 @@
+{
+  "uid": "nelum-requests",
+  "title": "Nelum requests",
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "schemaVersion": 41,
+  "tags": [
+    "nelum"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": {
+          "label": "service",
+          "type": 1,
+          "stream": "{service=~\".+-service|api-gateway|web\"}",
+          "refId": "v"
+        },
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+-service|api-gateway|web",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2
+      },
+      {
+        "name": "id",
+        "label": "Correlation id",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Failed API calls per minute",
+      "description": "4xx: the request was refused. 5xx: something broke.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (service, status) (count_over_time({service=~\"$service\"} | json api=\"api\", status=\"status\", durationMs=\"durationMs\", caller=\"caller\" | caller != \"\" | status >= 400 [1m]))",
+          "legendFormat": "{{service}} {{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Slowest APIs (95th percentile)",
+      "description": "Time spent in the service, including calls it makes to others.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(8, quantile_over_time(0.95, {service=~\"$service\"} | json api=\"api\", status=\"status\", durationMs=\"durationMs\", caller=\"caller\" | caller != \"\" | unwrap durationMs [5m]) by (service, api))",
+          "legendFormat": "{{service}} {{api}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "Errors and refused calls",
+      "description": "Open a line to see errorCode, errorAt (class, method and line) and correlationId. Copy the id into the box above.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service=~\"$service\", level=~\"WARN|ERROR\"} | json correlationId=\"correlationId\", api=\"api\", status=\"status\", durationMs=\"durationMs\", caller=\"caller\", target=\"target\", errorCode=\"errorCode\", errorAt=\"errorAt\", message=\"message\" | line_format \"{{ printf \\\"%-21s\\\" .service }} {{ .message }}\"",
+          "maxLines": 500
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      }
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "API calls",
+      "description": "Every call into a service, and every call from one service to another.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service=~\"$service\"} | json correlationId=\"correlationId\", api=\"api\", status=\"status\", durationMs=\"durationMs\", caller=\"caller\", target=\"target\", errorCode=\"errorCode\", errorAt=\"errorAt\", message=\"message\" | api != \"\" | correlationId =~ \".*${id}.*\" | line_format \"{{ printf \\\"%-21s\\\" .service }} {{ .message }}\"",
+          "maxLines": 500
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      }
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "One request from start to end",
+      "description": "Enter a correlation id above. Empty until you do.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service=~\"$service\"} | json correlationId=\"correlationId\", api=\"api\", status=\"status\", durationMs=\"durationMs\", caller=\"caller\", target=\"target\", errorCode=\"errorCode\", errorAt=\"errorAt\", message=\"message\" | correlationId = \"${id}\" | correlationId != \"\" | line_format \"{{ printf \\\"%-21s\\\" .service }} {{ .message }}\"",
+          "maxLines": 500
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Ascending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      }
+    }
+  ]
+}

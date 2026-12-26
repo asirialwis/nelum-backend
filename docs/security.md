@@ -39,6 +39,7 @@ In production, implement `KeyWrapper` with an HSM, a cloud KMS or Vault, so the 
   no route to it.
 - Customer ids come from the token only. Someone else's account is reported as "not found".
 - Sign-in events go to `auth_audit_events`.
+- Logs never contain request bodies, query strings, tokens or account numbers. Customers appear by internal id only.
 
 ## Not ready for production
 
@@ -49,6 +50,7 @@ In production, implement `KeyWrapper` with an HSM, a cloud KMS or Vault, so the 
   the X25519MLKEM768 key exchange, against recorded traffic being decrypted by future quantum computers.
 - Services own their tables, so an attacker inside account-service could drop the append-only trigger. Use separate
   database users for migrations and for running.
+- The log collector can control Docker through its socket, and Loki has no login. Both are for development only.
 - One JWT signing key. Rotation without sign-outs needs two published keys during the change.
 - A signed-out access token stays valid for up to 5 minutes.
 - No fraud detection, no device binding, and one-time codes can still be phished. Passkeys solve the last one.

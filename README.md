@@ -59,6 +59,22 @@ those ending in `9999` time out first and finish about a minute later.
 
 In development each service has Swagger UI, for example <http://localhost:8083/swagger-ui.html>.
 
+## Logs
+
+Every service writes one line per API call it receives and one per call it makes to another service.
+
+```bash
+docker compose --profile apps --profile logs up -d   # adds Grafana, Loki and a log collector (about 0.5 GB)
+grep GRAFANA_PASSWORD .env                           # user: admin
+```
+
+Open <http://localhost:3001>. To find out why a request failed: open its line under "Errors and refused calls", copy
+the `correlationId`, and paste it into the box at the top. "One request from start to end" then shows every service
+it went through. The same id is in the `X-Correlation-Id` response header and in every error response.
+
+With `./scripts/dev.sh` the logs are plain files instead, in `target/logs`. Search them all at once with
+`grep <correlation id> target/logs/*.log`.
+
 ## Test
 
 ```bash

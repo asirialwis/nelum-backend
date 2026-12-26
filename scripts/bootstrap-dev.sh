@@ -29,6 +29,9 @@ else
   echo "created .env"
 fi
 
+# Added later, so older .env files may not have it.
+grep -q '^GRAFANA_PASSWORD=' .env || echo "GRAFANA_PASSWORD=$(password)" >> .env
+
 if [[ -d certs ]]; then
   echo "certs/ already exists, keeping it"
 else
