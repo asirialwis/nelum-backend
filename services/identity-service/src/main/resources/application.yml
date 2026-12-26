@@ -4,8 +4,7 @@ spring:
   config.import:
     - classpath:platform-defaults.yml
     - optional:file:./.env[.properties]
-    - optional:file:../.env[.properties]
-    - optional:file:../../../.env[.properties]
+    - optional:file:../../.env[.properties]
   datasource:
     username: IDENTITY_SVC
     password: ${IDENTITY_DB_PASSWORD}

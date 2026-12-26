@@ -81,7 +81,7 @@ services:
 
   identity-service:
     <<: *service
-    build: { context: ./backend, args: { SERVICE: identity-service } }
+    build: { context: ., args: { SERVICE: identity-service } }
     environment:
       <<: *env
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
@@ -97,7 +97,7 @@ services:
 
   customer-service:
     <<: *service
-    build: { context: ./backend, args: { SERVICE: customer-service } }
+    build: { context: ., args: { SERVICE: customer-service } }
     environment:
       <<: *env
       CUSTOMER_DB_PASSWORD: ${CUSTOMER_DB_PASSWORD}
@@ -108,7 +108,7 @@ services:
 
   account-service:
     <<: *service
-    build: { context: ./backend, args: { SERVICE: account-service } }
+    build: { context: ., args: { SERVICE: account-service } }
     environment:
       <<: *env
       ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD}
@@ -117,7 +117,7 @@ services:
 
   payment-service:
     <<: *service
-    build: { context: ./backend, args: { SERVICE: payment-service } }
+    build: { context: ., args: { SERVICE: payment-service } }
     environment:
       <<: *env
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
@@ -129,7 +129,7 @@ services:
 
   notification-service:
     <<: *service
-    build: { context: ./backend, args: { SERVICE: notification-service } }
+    build: { context: ., args: { SERVICE: notification-service } }
     environment:
       <<: *env
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
@@ -138,7 +138,7 @@ services:
 
   api-gateway:
     <<: *service
-    build: { context: ./backend, args: { SERVICE: api-gateway } }
+    build: { context: ., args: { SERVICE: api-gateway } }
     environment:
       <<: *env
       REDIS_HOST: redis
@@ -152,20 +152,6 @@ services:
     volumes: ["./certs/api-gateway:/certs:ro"]
     ports: ["127.0.0.1:8080:8080"]
     depends_on: { redis: { condition: service_healthy } }
-
-  frontend:
-    profiles: [apps]
-    build: ./frontend
-    restart: unless-stopped
-    mem_limit: 512m
-    environment:
-      GATEWAY_URL: https://api-gateway:8080
-      SESSION_SECRET: ${SESSION_SECRET}
-      APP_ORIGIN: http://localhost:3000
-      NODE_EXTRA_CA_CERTS: /certs/ca.crt
-    volumes: ["./certs/public:/certs:ro"]
-    ports: ["127.0.0.1:3000:3000"]
-    depends_on: { api-gateway: { condition: service_healthy } }
 
 volumes:
   oracle-data:

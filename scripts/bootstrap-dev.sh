@@ -25,7 +25,6 @@ else
     ec_pair JWT
     ec_pair CREDENTIAL
     echo "PAYMENT_CLIENT_SECRET=$(openssl rand -hex 32)"
-    echo "SESSION_SECRET=$(key32)"
   } > .env
   echo "created .env"
 fi

@@ -4,6 +4,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +41,17 @@ public class ResourceServerAutoConfiguration {
         var registration = new FilterRegistrationBean<>(new CorrelationIdFilter());
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         return registration;
+    }
+
+    /** Outgoing calls carry the same correlation id as the request that caused them. */
+    @Bean
+    RestClientCustomizer correlationIdPropagation() {
+        return builder -> builder.requestInterceptor((request, body, execution) -> {
+            if (CorrelationIdFilter.current() != null) {
+                request.getHeaders().set(CorrelationIdFilter.HEADER, CorrelationIdFilter.current());
+            }
+            return execution.execute(request, body);
+        });
     }
 
     /** RestTemplateBuilder (not a bare client) so that the JWKS call also uses mTLS when it is switched on. */

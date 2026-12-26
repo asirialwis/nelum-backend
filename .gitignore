@@ -5,8 +5,7 @@
 certs/
 
 target/
-node_modules/
-.next/
+
 *.log
 .idea/
 .vscode/
