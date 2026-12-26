@@ -1,0 +1,32 @@
+server.port: 8081
+spring:
+  application.name: identity-service
+  config.import:
+    - classpath:platform-defaults.yml
+    - optional:file:./.env[.properties]
+    - optional:file:../.env[.properties]
+    - optional:file:../../../.env[.properties]
+  datasource:
+    username: IDENTITY_SVC
+    password: ${IDENTITY_DB_PASSWORD}
+
+nelum:
+  crypto:
+    active-key-id: k1
+    keys.k1: ${IDENTITY_FIELD_KEY}
+    blind-index-key: ${IDENTITY_INDEX_KEY}
+  identity:
+    jwt-private-key: ${JWT_PRIVATE_KEY}
+    jwt-public-key: ${JWT_PUBLIC_KEY}
+    credential-private-key: ${CREDENTIAL_PRIVATE_KEY}
+    credential-public-key: ${CREDENTIAL_PUBLIC_KEY}
+    access-token-ttl: 5m
+    refresh-token-ttl: 30m # idle timeout: every refresh issues a new token
+    session-max-age: 8h
+    mfa-challenge-ttl: 3m
+    max-failed-attempts: 5
+    lock-duration: 15m
+    clients:
+      payment-service:
+        secret: ${PAYMENT_CLIENT_SECRET}
+        scopes: service ledger.post accounts.lookup stepup.verify
