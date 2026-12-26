@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="all services" type="CompoundRunConfigurationType">
+    <toRun name="account-service" type="SpringBootApplicationConfigurationType" />
+    <toRun name="api-gateway" type="SpringBootApplicationConfigurationType" />
+    <toRun name="customer-service" type="SpringBootApplicationConfigurationType" />
+    <toRun name="identity-service" type="SpringBootApplicationConfigurationType" />
+    <toRun name="notification-service" type="SpringBootApplicationConfigurationType" />
+    <toRun name="payment-service" type="SpringBootApplicationConfigurationType" />
+    <method v="2" />
+  </configuration>
+</component>
