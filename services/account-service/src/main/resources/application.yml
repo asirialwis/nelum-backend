@@ -1,0 +1,15 @@
+server.port: 8083
+spring:
+  application.name: account-service
+  config.import:
+    - classpath:platform-defaults.yml
+    - optional:file:./.env[.properties]
+    - optional:file:../../.env[.properties]
+  datasource:
+    username: ACCOUNT_SVC
+    password: ${ACCOUNT_DB_PASSWORD}
+
+---
+spring:
+  config.activate.on-profile: local
+  flyway.locations: classpath:db/migration,classpath:db/seed
