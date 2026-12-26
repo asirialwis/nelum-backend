@@ -18,6 +18,6 @@ class PaymentEventListenerTest {
 
     private static Notification notification(String status, String failure) {
         return PaymentEventListener.toNotification(new PaymentEvent(UUID.randomUUID(), UUID.randomUUID(), status,
-                new BigDecimal("12500"), "LKR", "S. FERNANDO", failure, Instant.now()));
+                new BigDecimal("12500"), "LKR", "S. FERNANDO", failure, Instant.now(), null));
     }
 }

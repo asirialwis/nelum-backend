@@ -8,6 +8,9 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import lk.nelum.banking.payment.Payment.Status;
 import lk.nelum.banking.platform.web.ApiException;
+import lk.nelum.banking.platform.web.CorrelationIdFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class PaymentStore {
 
+    private static final Logger log = LoggerFactory.getLogger(PaymentStore.class);
     private static final ZoneId BANK_ZONE = ZoneId.of("Asia/Colombo");
 
     private final PaymentRepository payments;
@@ -105,10 +109,12 @@ public class PaymentStore {
         Instant now = clock.instant();
         change.accept(payment);
         payment.moveTo(to, now);
+        log.info("Payment {} {} -> {}{}", id, from, to,
+                payment.getFailureCode() == null ? "" : " because of " + payment.getFailureCode());
         if (to != Status.DEBITED) {
             PaymentEvent event = new PaymentEvent(UUID.randomUUID(), id, payment.getCustomerId(), to.name(),
                     payment.getType().name(), payment.getAmount(), payment.getCurrency(),
-                    payment.getDestinationName(), payment.getFailureCode(), now);
+                    payment.getDestinationName(), payment.getFailureCode(), now, CorrelationIdFilter.current());
             outbox.save(new OutboxEvent(event.eventId(), payment.getCustomerId().toString(),
                     json.writeValueAsString(event), now));
         }

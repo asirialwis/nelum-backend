@@ -23,6 +23,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Zero-trust default for every service: each one verifies the token itself instead of trusting the gateway.
@@ -43,15 +45,27 @@ public class ResourceServerAutoConfiguration {
         return registration;
     }
 
-    /** Outgoing calls carry the same correlation id as the request that caused them. */
+    /** Just inside the correlation filter and outside Spring Security, so refused calls are logged too. */
     @Bean
-    RestClientCustomizer correlationIdPropagation() {
-        return builder -> builder.requestInterceptor((request, body, execution) -> {
-            if (CorrelationIdFilter.current() != null) {
-                request.getHeaders().set(CorrelationIdFilter.HEADER, CorrelationIdFilter.current());
+    FilterRegistrationBean<RequestLogFilter> requestLogFilter() {
+        var registration = new FilterRegistrationBean<>(new RequestLogFilter());
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        return registration;
+    }
+
+    @Bean
+    WebMvcConfigurer callerForRequestLog() {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                registry.addInterceptor(new CallerInterceptor());
             }
-            return execution.execute(request, body);
-        });
+        };
+    }
+
+    @Bean
+    RestClientCustomizer outgoingCallLog() {
+        return builder -> builder.requestInterceptor(new OutgoingCallLog());
     }
 
     /** RestTemplateBuilder (not a bare client) so that the JWKS call also uses mTLS when it is switched on. */

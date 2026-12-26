@@ -32,6 +32,21 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         }
     }
 
+    /** For work that does not start with an HTTP request, such as Kafka messages and scheduled jobs. */
+    public static void runWith(String id, Runnable work) {
+        String previous = MDC.get(MDC_KEY);
+        MDC.put(MDC_KEY, id != null && SAFE.matcher(id).matches() ? id : UUID.randomUUID().toString());
+        try {
+            work.run();
+        } finally {
+            if (previous == null) {
+                MDC.remove(MDC_KEY);
+            } else {
+                MDC.put(MDC_KEY, previous);
+            }
+        }
+    }
+
     public static String current() {
         return MDC.get(MDC_KEY);
     }

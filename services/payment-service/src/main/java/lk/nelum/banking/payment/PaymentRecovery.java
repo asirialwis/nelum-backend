@@ -3,7 +3,9 @@ package lk.nelum.banking.payment;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import lk.nelum.banking.payment.Payment.Status;
+import lk.nelum.banking.platform.web.CorrelationIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Limit;
@@ -33,14 +35,17 @@ class PaymentRecovery {
     @Scheduled(fixedDelay = 30_000, initialDelay = 30_000)
     void resumeStuckPayments() {
         payments.findStuck(List.of(Status.PROCESSING, Status.DEBITED), clock.instant().minus(STUCK_AFTER),
-                Limit.of(50)).forEach(id -> {
-            try {
-                log.info("Resuming payment {}", id);
-                processor.process(id);
-            } catch (RuntimeException e) {
-                log.warn("Payment {} is still unresolved: {}", id, e.toString());
-            }
-        });
+                Limit.of(50)).forEach(id -> CorrelationIdFilter.runWith(id.toString(), () -> resume(id)));
+    }
+
+    /** The original request is over, so the payment id serves as correlation id. */
+    private void resume(UUID id) {
+        try {
+            log.info("Resuming payment {}", id);
+            processor.process(id);
+        } catch (RuntimeException e) {
+            log.warn("Payment {} is still unresolved: {}", id, e.toString());
+        }
     }
 
     @Scheduled(fixedDelay = 60_000)
