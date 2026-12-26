@@ -94,11 +94,8 @@ public class AuthService {
 
     public Session completeLogin(UUID challengeId, String code) {
         Instant now = clock.instant();
-        UUID userId = challenges.findById(challengeId).map(MfaChallenge::getUserId)
-                .orElseThrow(AuthService::expiredLogin);
-        User user = users.lockById(userId).orElseThrow(AuthService::expiredLogin);
-        // Read again under the user lock, so the same challenge cannot be completed twice in parallel.
-        MfaChallenge challenge = challenges.findById(challengeId).orElseThrow(AuthService::expiredLogin);
+        MfaChallenge challenge = challenges.lockById(challengeId).orElseThrow(AuthService::expiredLogin);
+        User user = users.lockById(challenge.getUserId()).orElseThrow(AuthService::expiredLogin);
         if (!challenge.isUsable(now) || !user.canAuthenticate(now)) {
             throw expiredLogin();
         }

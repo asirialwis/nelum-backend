@@ -72,13 +72,17 @@ public class LedgerService {
         }
     }
 
-    /** Always locks in account-number order, so two opposite transfers cannot deadlock. */
+    /**
+     * Always locks in account-number order, so two opposite transfers cannot deadlock.
+     *
+     * <p>The locking query must be the first read of the row in this transaction. Read it without a lock
+     * first and Hibernate hands back that cached copy after locking, with a balance that may be out of date.
+     */
     private Map<String, Account> lockAccounts(JournalRequest request) {
         Map<String, Account> result = new TreeMap<>();
         request.lines().stream().map(Line::accountNumber).distinct().sorted().forEach(number -> {
-            Account account = accounts.findByAccountNumber(number)
-                    .filter(Account::isInternal) // no balance to protect, so no lock
-                    .or(() -> accounts.lockByAccountNumber(number))
+            Account account = accounts.lockCustomerAccount(number)
+                    .or(() -> accounts.findByAccountNumber(number)) // internal account
                     .orElseThrow(() -> ApiException.rejected("ACCOUNT_NOT_FOUND", "Account was not found"));
             result.put(number, account);
         });

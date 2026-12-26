@@ -16,7 +16,8 @@ interface AccountRepository extends JpaRepository<Account, UUID> {
 
     Optional<Account> findByAccountNumber(String accountNumber);
 
+    /** Internal accounts are left out: they keep no balance, so there is nothing to protect. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from Account a where a.accountNumber = :accountNumber")
-    Optional<Account> lockByAccountNumber(String accountNumber);
+    @Query("select a from Account a where a.accountNumber = :accountNumber and a.type <> lk.nelum.banking.account.Account.Type.INTERNAL")
+    Optional<Account> lockCustomerAccount(String accountNumber);
 }
