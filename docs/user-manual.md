@@ -534,15 +534,8 @@ Oracle in Docker, so Docker must be running. They do not touch your data.
 
 ### Database
 
-**View > Tool Windows > Database > + > Data Source > Oracle**, then:
-
-| Field | Value |
-|---|---|
-| URL | `jdbc:oracle:thin:@//localhost:1522/FREEPDB1` |
-| User | `ACCOUNT_SVC` (or `PAYMENT_SVC`, `IDENTITY_SVC`, `CUSTOMER_SVC`, `NOTIFICATION_SVC`) |
-| Password | the matching line in `.env`, for example `ACCOUNT_DB_PASSWORD` |
-
-Add one data source per schema. Useful queries are in [section 13](#13-looking-inside-oracle-kafka-and-redis).
+IntelliJ IDEA Ultimate can browse and query the database. Setup is in
+[Connect from IntelliJ IDEA](#connect-from-intellij-idea).
 
 ### Finding your way
 
@@ -938,12 +931,115 @@ log.info("Payee {} added", payee.getId());
 
 ### Oracle
 
-Connect as described [for IntelliJ](#database), or in a terminal:
+There is one database, with one user per service. Each user sees only its own tables, so you make **five
+connections**, all with the same address:
+
+| Setting | Value |
+|---|---|
+| Host | `localhost` |
+| Port | `1522` (not the usual 1521) |
+| Service name | `FREEPDB1` (a **service name**, not a SID) |
+
+| User | Password: this line in `.env` | Tables |
+|---|---|---|
+| `IDENTITY_SVC` | `IDENTITY_DB_PASSWORD` | `users`, `mfa_challenges`, `refresh_tokens`, `auth_audit_events` |
+| `CUSTOMER_SVC` | `CUSTOMER_DB_PASSWORD` | `customers` |
+| `ACCOUNT_SVC` | `ACCOUNT_DB_PASSWORD` | `accounts`, `journals`, `ledger_entries` |
+| `PAYMENT_SVC` | `PAYMENT_DB_PASSWORD` | `payments`, `payees`, `banks`, `billers`, `daily_usage`, `outbox_events` |
+| `NOTIFICATION_SVC` | `NOTIFICATION_DB_PASSWORD` | `notifications` |
+
+Every schema also has `flyway_schema_history`, where Flyway notes which migrations have run. Leave it alone.
+
+First start Oracle and show the passwords:
+
+```bash
+# in nelum-backend
+docker compose up -d --wait oracle
+grep _DB_PASSWORD .env
+```
+
+Copy only the part after `=`. The tables appear after each service has started once.
+
+#### Connect from SQL Developer
+
+1. Open SQL Developer. In the **Connections** panel on the left, click the green **+** (New Database Connection).
+2. Fill in:
+
+   | Field | Value |
+   |---|---|
+   | Name | `nelum account` (any name you like) |
+   | Authentication Type | Default |
+   | Username | `ACCOUNT_SVC` |
+   | Password | value of `ACCOUNT_DB_PASSWORD`. Tick **Save Password** |
+   | Connection Type | Basic |
+   | Hostname | `localhost` |
+   | Port | `1522` |
+   | **Service name** | `FREEPDB1`. Select this option instead of **SID** |
+
+3. Click **Test**. The bottom left must say `Status: Success`.
+4. Click **Save**, then **Connect**.
+5. For the next service, change the name, username and password, and click **Save** again. Repeat for all five.
+
+Using it:
+
+| I want to | Do |
+|---|---|
+| See the tables | Open the connection, then **Tables** |
+| See the rows | Click a table, then the **Data** tab |
+| Run one statement | Put the cursor in it, Ctrl+Enter |
+| Run the whole sheet | F5 |
+| Save or undo changes | F11 commits, F12 rolls back |
+
+#### Connect from IntelliJ IDEA
+
+1. **View > Tool Windows > Database**, then **+ > Data Source > Oracle**.
+2. Fill in:
+
+   | Field | Value |
+   |---|---|
+   | Name | `nelum account` |
+   | Connection type | Service name |
+   | Host, Port | `localhost`, `1522` |
+   | Service | `FREEPDB1` |
+   | User | `ACCOUNT_SVC` |
+   | Password | value of `ACCOUNT_DB_PASSWORD`. Save: Forever |
+
+   Or choose **URL only** and paste `jdbc:oracle:thin:@//localhost:1522/FREEPDB1`.
+3. If you see **Download missing driver files** at the bottom, click it.
+4. Click **Test Connection**, then **OK**.
+5. For the next service, right-click the data source, choose **Duplicate**, and change the name, user and password.
+
+If no tables show, open the **Schemas** tab of the data source, tick the user's own schema, and refresh.
+
+Double-click a table to see its rows. Right-click the data source and choose **New > Query Console** to write SQL, and
+run it with Ctrl+Enter.
+
+#### If it does not connect
+
+| Error | Solution |
+|---|---|
+| Connection refused, `ORA-12541`, `ORA-17820` | Oracle is not running. `docker compose up -d --wait oracle`. Is the port 1522? |
+| `ORA-12505` | You chose SID. Choose **Service name** |
+| `ORA-12514` | The service name is misspelled, or Oracle is still starting |
+| `ORA-01017` | Wrong user or password. Copy it from `.env` again, without spaces |
+| `ORA-00942: table or view does not exist` | Right query, wrong connection. Check the table list above |
+
+#### Before you change data by hand
+
+- Looking is always safe. **Never change balances or journals**: the ledger would no longer add up.
+- **Commit or roll back at once.** An open change keeps the row locked, and the service waits for you.
+- Change tables only with a new Flyway migration, never with `ALTER TABLE` here.
+
+#### Or in a terminal
 
 ```bash
 set -a; . ./.env; set +a
 docker exec -it nelum-oracle-1 sqlplus "ACCOUNT_SVC/$ACCOUNT_DB_PASSWORD@//localhost:1521/FREEPDB1"
 ```
+
+#### Useful queries
+
+The comment names the connection to use.
 
 ```sql
 -- ACCOUNT_SVC: the most important check in the bank. Must always be 0
@@ -1246,7 +1342,7 @@ A suggestion for evenings and weekends. Go slower if you like; understanding mat
 | `Schema-validation: missing column` | The entity and the migration do not match |
 | `Could not find artifact lk.nelum.banking:...` | Add `-am`: `./mvnw package -am -pl services/account-service` |
 | "That code is not valid" | Already used, or expired. Wait for the next one. Is your computer's clock right? |
-| "The username or password is not correct", but it is | The user may be locked. Wait 15 minutes, or [unlock it](#oracle-1) |
+| "The username or password is not correct", but it is | The user may be locked. Wait 15 minutes, or [unlock it](#useful-queries) |
 | "Too many attempts" | The rate limit. Wait a minute |
 | "This page could not load" | A service is down. Check the logs for `no answer` |
 | Web app: `fetch failed` with `npm run dev` | The backend runs in containers with HTTPS. Use way B |
