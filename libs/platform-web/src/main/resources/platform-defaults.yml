@@ -31,7 +31,9 @@ nelum.security:
   issuer: ${JWT_ISSUER:https://identity.nelum.local}
   jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
 
-logging.pattern.correlation: "[%X{correlationId:-}] "
+logging:
+  pattern.correlation: "[%X{correlationId:-}] "
+  level.org.apache.kafka: warn # otherwise it prints every client setting at startup
 
 ---
 # Used by docker compose: TLS 1.3 with client certificates between all services.
