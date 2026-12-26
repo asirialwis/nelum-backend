@@ -1,0 +1,16 @@
+server.port: 8082
+spring:
+  application.name: customer-service
+  config.import:
+    - classpath:platform-defaults.yml
+    - optional:file:./.env[.properties]
+    - optional:file:../.env[.properties]
+    - optional:file:../../../.env[.properties]
+  datasource:
+    username: CUSTOMER_SVC
+    password: ${CUSTOMER_DB_PASSWORD}
+
+nelum.crypto:
+  active-key-id: k1
+  keys.k1: ${CUSTOMER_FIELD_KEY}
+  blind-index-key: ${CUSTOMER_INDEX_KEY}
