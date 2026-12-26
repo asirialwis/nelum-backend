@@ -96,6 +96,7 @@ docs                   start with architecture.md
 
 ## Documentation
 
+- **[User manual](docs/user-manual.md): start here.** The business, the code, running it, Grafana, and how to continue
 - [Architecture](docs/architecture.md): how a payment works, and why things are the way they are
 - [Security](docs/security.md): encryption, keys, and what is still missing before production
 - [Research](docs/research.md): Sri Lankan digital banking, features and rules
