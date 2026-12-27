@@ -1,6 +1,7 @@
 package lk.nelum.banking.payment.service;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import lk.nelum.banking.payment.client.LedgerClient;
 import lk.nelum.banking.payment.client.LedgerClient.AccountSummary;
@@ -16,6 +17,7 @@ import lk.nelum.banking.platform.web.CurrentCustomer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
 /** Two steps: create a payment and show it for review, then authorise exactly that payment with a code. */
@@ -106,6 +108,11 @@ public class PaymentService {
             log.warn("Payment {} has no final outcome yet, recovery will continue it: {}", id, e.toString());
         }
         return findOwn(customer, id);
+    }
+
+    public List<Payment> recent(UUID customerId) {
+        return payments.findByCustomerIdAndStatusNotOrderByCreatedAtDesc(customerId, Payment.Status.EXPIRED,
+                Limit.of(50));
     }
 
     public Payment findOwn(CurrentCustomer customer, UUID id) {

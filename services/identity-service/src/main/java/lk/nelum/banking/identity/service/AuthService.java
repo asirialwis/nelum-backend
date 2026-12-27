@@ -21,6 +21,8 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
 import lk.nelum.banking.identity.config.IdentityProperties;
+import lk.nelum.banking.identity.dto.ChallengeResponse;
+import lk.nelum.banking.identity.dto.SessionResponse;
 import lk.nelum.banking.identity.model.AuthAuditEvent;
 import lk.nelum.banking.identity.model.MfaChallenge;
 import lk.nelum.banking.identity.model.RefreshToken;
@@ -76,14 +78,8 @@ public class AuthService {
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
-    public record Challenge(UUID challengeId, Instant expiresAt) {
-    }
-
-    public record Session(String accessToken, String refreshToken, long expiresIn) {
-    }
-
     /** Every failure looks the same to the caller, so usernames and locks cannot be discovered. */
-    public Challenge startLogin(String username, String encryptedCredential) {
+    public ChallengeResponse startLogin(String username, String encryptedCredential) {
         Instant now = clock.instant();
         String password = credentials.decrypt(encryptedCredential).orElseThrow(AuthService::invalidLogin);
         User user = users.lockByUsername(username.toLowerCase(Locale.ROOT)).orElse(null);
@@ -100,10 +96,10 @@ public class AuthService {
         record(user, PASSWORD_ACCEPTED);
         MfaChallenge challenge = challenges.save(
                 new MfaChallenge(user.getId(), now.plus(properties.mfaChallengeTtl())));
-        return new Challenge(challenge.getId(), challenge.getExpiresAt());
+        return new ChallengeResponse(challenge.getId(), challenge.getExpiresAt());
     }
 
-    public Session completeLogin(UUID challengeId, String code) {
+    public SessionResponse completeLogin(UUID challengeId, String code) {
         Instant now = clock.instant();
         MfaChallenge challenge = challenges.lockById(challengeId).orElseThrow(AuthService::expiredLogin);
         User user = users.lockById(challenge.getUserId()).orElseThrow(AuthService::expiredLogin);
@@ -117,7 +113,7 @@ public class AuthService {
     }
 
     /** Rotates the refresh token. Seeing an already-rotated token again means it leaked: the session ends. */
-    public Session refresh(String refreshToken) {
+    public SessionResponse refresh(String refreshToken) {
         Instant now = clock.instant();
         RefreshToken current = refreshTokens.lockByHash(sha256(refreshToken))
                 .filter(t -> t.isLive(now))
@@ -169,13 +165,13 @@ public class AuthService {
         audit.save(new AuthAuditEvent(user == null ? null : user.getId(), type, clock.instant()));
     }
 
-    private Session newSession(User user, UUID sessionId, Instant startedAt, Instant now) {
+    private SessionResponse newSession(User user, UUID sessionId, Instant startedAt, Instant now) {
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);
         String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         refreshTokens.save(new RefreshToken(sessionId, user.getId(), sha256(refreshToken), startedAt,
                 now.plus(properties.refreshTokenTtl())));
-        return new Session(tokens.forCustomer(user, sessionId), refreshToken, tokens.expiresInSeconds());
+        return new SessionResponse(tokens.forCustomer(user, sessionId), refreshToken, tokens.expiresInSeconds());
     }
 
     private static String sha256(String value) {

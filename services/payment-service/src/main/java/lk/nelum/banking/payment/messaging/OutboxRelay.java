@@ -6,11 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lk.nelum.banking.payment.model.OutboxEvent;
 import lk.nelum.banking.payment.repository.OutboxEventRepository;
-import org.apache.kafka.clients.admin.NewTopic;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.Limit;
-import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -43,15 +39,6 @@ public class OutboxRelay {
         for (OutboxEvent event : outbox.lockUnpublished(ids)) {
             kafka.send(PaymentEvent.TOPIC, event.getMessageKey(), event.getPayload()).get(10, TimeUnit.SECONDS);
             event.published(clock.instant());
-        }
-    }
-
-    @Configuration(proxyBeanMethods = false)
-    static class Topics {
-
-        @Bean
-        NewTopic paymentsTopic() {
-            return TopicBuilder.name(PaymentEvent.TOPIC).partitions(6).build();
         }
     }
 }

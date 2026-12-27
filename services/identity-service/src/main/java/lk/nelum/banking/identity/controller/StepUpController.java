@@ -1,9 +1,7 @@
 package lk.nelum.banking.identity.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import java.util.UUID;
+import lk.nelum.banking.identity.dto.StepUpRequest;
 import lk.nelum.banking.identity.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,9 +17,6 @@ class StepUpController {
 
     StepUpController(AuthService auth) {
         this.auth = auth;
-    }
-
-    record StepUpRequest(@NotNull UUID userId, @NotNull @Pattern(regexp = "\\d{6}") String code) {
     }
 
     @PostMapping("/internal/v1/step-up")

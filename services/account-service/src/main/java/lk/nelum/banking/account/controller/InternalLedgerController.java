@@ -1,12 +1,11 @@
 package lk.nelum.banking.account.controller;
 
 import jakarta.validation.Valid;
-import java.util.UUID;
+import lk.nelum.banking.account.dto.AccountSummaryResponse;
 import lk.nelum.banking.account.dto.JournalRequest;
-import lk.nelum.banking.account.model.Account;
-import lk.nelum.banking.account.repository.AccountRepository;
+import lk.nelum.banking.account.dto.JournalResponse;
+import lk.nelum.banking.account.service.AccountService;
 import lk.nelum.banking.account.service.LedgerService;
-import lk.nelum.banking.platform.web.ApiException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,31 +20,22 @@ import org.springframework.web.bind.annotation.RestController;
 class InternalLedgerController {
 
     private final LedgerService ledger;
-    private final AccountRepository accounts;
+    private final AccountService accounts;
 
-    InternalLedgerController(LedgerService ledger, AccountRepository accounts) {
+    InternalLedgerController(LedgerService ledger, AccountService accounts) {
         this.ledger = ledger;
         this.accounts = accounts;
     }
 
-    record JournalResult(UUID journalId) {
-    }
-
-    record AccountSummary(String accountNumber, UUID customerId, String holderName, boolean active, String currency) {
-    }
-
     @PostMapping("/journals")
     @PreAuthorize("hasAuthority('SCOPE_ledger.post')")
-    JournalResult post(@Valid @RequestBody JournalRequest request) {
-        return new JournalResult(ledger.post(request));
+    JournalResponse post(@Valid @RequestBody JournalRequest request) {
+        return new JournalResponse(ledger.post(request));
     }
 
     @GetMapping("/accounts/{accountNumber}")
     @PreAuthorize("hasAuthority('SCOPE_accounts.lookup')")
-    AccountSummary lookup(@PathVariable String accountNumber) {
-        return accounts.findByAccountNumber(accountNumber).filter(a -> !a.isInternal())
-                .map(a -> new AccountSummary(a.getAccountNumber(), a.getCustomerId(), a.getHolderName(),
-                        a.getStatus() == Account.Status.ACTIVE, a.getCurrency()))
-                .orElseThrow(() -> ApiException.notFound("Account"));
+    AccountSummaryResponse lookup(@PathVariable String accountNumber) {
+        return AccountSummaryResponse.of(accounts.findCustomerAccount(accountNumber));
     }
 }

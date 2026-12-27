@@ -1,14 +1,15 @@
-package lk.nelum.banking.notification.messaging;
+package lk.nelum.banking.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import lk.nelum.banking.notification.messaging.PaymentEvent;
 import lk.nelum.banking.notification.model.Notification;
 import org.junit.jupiter.api.Test;
 
-class PaymentEventListenerTest {
+class NotificationServiceTest {
 
     @Test
     void saysWhatHappenedToTheMoney() {
@@ -18,7 +19,7 @@ class PaymentEventListenerTest {
     }
 
     private static Notification notification(String status, String failure) {
-        return PaymentEventListener.toNotification(new PaymentEvent(UUID.randomUUID(), UUID.randomUUID(), status,
+        return NotificationService.toNotification(new PaymentEvent(UUID.randomUUID(), UUID.randomUUID(), status,
                 new BigDecimal("12500"), "LKR", "S. FERNANDO", failure, Instant.now(), null));
     }
 }
