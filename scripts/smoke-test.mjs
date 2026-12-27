@@ -18,8 +18,8 @@ async function call(method, path, { token, body, headers } = {}) {
     },
     body: body && JSON.stringify(body),
   });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+  const json = res.headers.get("content-type")?.includes("json");
+  return { status: res.status, body: json ? await res.json() : null, headers: res.headers };
 }
 
 // JWE compact, ECDH-ES + A256GCM (RFC 7518). The browser does the same with the jose library.
@@ -69,40 +69,46 @@ async function step(name, fn) {
 }
 
 const login = async (password) => {
-  const key = (await call("GET", "/api/v1/auth/encryption-key")).body;
-  return call("POST", "/api/v1/auth/login",
+  const key = (await call("GET", "/identity-service/api/v1/auth/encryption-key")).body;
+  return call("POST", "/identity-service/api/v1/auth/login",
     { body: { username: "nimal", credential: encryptPassword(key, password) } });
 };
 const pay = (token, kind, body, key = randomUUID()) =>
-  call("POST", `/api/v1/payments/${kind}`, { token, body, headers: { "Idempotency-Key": key } });
+  call("POST", `/payment-service/api/v1/payments/${kind}`, { token, body, headers: { "Idempotency-Key": key } });
 const authorise = (token, id) =>
-  withOtp((code) => call("POST", `/api/v1/payments/${id}/authorise`, { token, body: { code } }));
+  withOtp((code) => call("POST", `/payment-service/api/v1/payments/${id}/authorise`, { token, body: { code } }));
 
 await step("wrong password is refused", async () => assert.equal((await login("nope")).status, 401));
-await step("a plain-text password is refused", async () => assert.equal((await call("POST", "/api/v1/auth/login",
-  { body: { username: "nimal", credential: "Nelum#2026" } })).status, 401));
+await step("a plain-text password is refused", async () => assert.equal((await call("POST",
+  "/identity-service/api/v1/auth/login", { body: { username: "nimal", credential: "Nelum#2026" } })).status, 401));
 
 let session = await step("sign in with password and one-time code", async () => {
   const challenge = await login("Nelum#2026");
   assert.equal(challenge.status, 200, JSON.stringify(challenge));
-  const res = await withOtp((code) => call("POST", "/api/v1/auth/mfa",
+  const res = await withOtp((code) => call("POST", "/identity-service/api/v1/auth/mfa",
     { body: { challengeId: challenge.body.challengeId, code } }));
   assert.equal(res.status, 200, JSON.stringify(res));
   return res.body;
 });
 const token = session.accessToken;
 
-await step("no token, no data", async () => assert.equal((await call("GET", "/api/v1/accounts")).status, 401));
+await step("no token, no data", async () =>
+  assert.equal((await call("GET", "/account-service/api/v1/accounts")).status, 401));
 await step("internal endpoints are not reachable", async () => {
-  assert.notEqual((await call("GET", "/internal/v1/accounts/100010001001", { token })).status, 200);
-  assert.notEqual((await call("POST", "/oauth2/token", { token })).status, 200);
+  for (const path of ["/internal/v1", "/account-service/internal/v1", "/account-service/api/..;/internal/v1"]) {
+    assert.ok((await call("GET", `${path}/accounts/100010001001`, { token })).status >= 400, path);
+  }
+  for (const path of ["/oauth2/token", "/identity-service/oauth2/token"]) {
+    assert.ok((await call("POST", path, { token })).status >= 400, path);
+  }
 });
 await step("profile is masked", async () => {
-  const { body } = await call("GET", "/api/v1/customers/me", { token });
+  const { body, headers } = await call("GET", "/customer-service/api/v1/customers/me", { token });
   assert.equal(body.nic, "••••••••0001");
+  assert.equal(headers.get("x-handled-by"), "customer-service CustomerController.profile");
 });
 
-const balance = async () => (await call("GET", "/api/v1/accounts", { token })).body
+const balance = async () => (await call("GET", "/account-service/api/v1/accounts", { token })).body
   .find((a) => a.accountNumber === "100010001001").balance;
 const transfer = (over) => ({ sourceAccount: "100010001001", bankCode: "9001", accountNumber: "100020002001",
   amount: 150.25, note: "Smoke test", ...over });
@@ -119,7 +125,7 @@ await step("transfer inside the bank, once per idempotency key", async () => {
   const done = await authorise(token, first.body.id);
   assert.equal(done.body.status, "COMPLETED", JSON.stringify(done));
   assert.equal(await balance(), Number((before - 150.25).toFixed(2)));
-  assert.equal((await call("POST", `/api/v1/payments/${first.body.id}/authorise`,
+  assert.equal((await call("POST", `/payment-service/api/v1/payments/${first.body.id}/authorise`,
     { token, body: { code: "000000" } })).status, 409);
 });
 await step("CEFTS refusal returns the amount and the fee", async () => {
@@ -137,17 +143,18 @@ await step("bill reference format is checked", async () =>
     reference: "12345", amount: 500 })).body.code, "INVALID_BILL_REFERENCE"));
 await step("notification arrives through Kafka", async () => {
   for (let i = 0; i < 20; i++) {
-    const { body } = await call("GET", "/api/v1/notifications", { token });
+    const { body } = await call("GET", "/notification-service/api/v1/notifications", { token });
     if (body.some((n) => n.title === "Payment returned" && Date.parse(n.createdAt) > startedAt)) return;
     await sleep(500);
   }
   assert.fail("no notification after 10 s");
 });
 await step("refresh token rotates and logout ends the session", async () => {
-  const next = await call("POST", "/api/v1/auth/refresh", { body: { refreshToken: session.refreshToken } });
+  const next = await call("POST", "/identity-service/api/v1/auth/refresh",
+    { body: { refreshToken: session.refreshToken } });
   assert.notEqual(next.body.refreshToken, session.refreshToken);
-  await call("POST", "/api/v1/auth/logout", { body: { refreshToken: next.body.refreshToken } });
-  assert.equal((await call("POST", "/api/v1/auth/refresh",
+  await call("POST", "/identity-service/api/v1/auth/logout", { body: { refreshToken: next.body.refreshToken } });
+  assert.equal((await call("POST", "/identity-service/api/v1/auth/refresh",
     { body: { refreshToken: next.body.refreshToken } })).status, 401);
 });
 console.log("\nAll checks passed.");

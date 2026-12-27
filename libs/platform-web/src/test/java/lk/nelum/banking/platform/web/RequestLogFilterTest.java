@@ -17,11 +17,13 @@ class RequestLogFilterTest {
         new RequestLogFilter().doFilter(new MockHttpServletRequest("POST", "/api/v1/payments"),
                 new MockHttpServletResponse(), (request, response) -> {
                     request.setAttribute(RequestLogFilter.CALLER, "user 42");
+                    request.setAttribute(RequestLogFilter.HANDLER, "PaymentController.authorise");
                     request.setAttribute(RequestLogFilter.ERROR_CODE, "INVALID_OTP");
                     request.setAttribute(RequestLogFilter.ERROR_AT, "AuthService.verify:10");
                     ((MockHttpServletResponse) response).setStatus(422);
                 });
         assertThat(output).contains("WARN", "POST /api/v1/payments -> 422", "called by user 42",
+                "handled by PaymentController.authorise",
                 "INVALID_OTP at AuthService.verify:10");
     }
 

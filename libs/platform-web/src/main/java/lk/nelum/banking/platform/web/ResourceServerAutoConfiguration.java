@@ -54,11 +54,12 @@ public class ResourceServerAutoConfiguration {
     }
 
     @Bean
-    WebMvcConfigurer callerForRequestLog() {
+    WebMvcConfigurer requestDetails(@Value("${spring.application.name:unknown}") String service,
+            @Value("${nelum.web.handler-header:false}") boolean sendHeader) {
         return new WebMvcConfigurer() {
             @Override
             public void addInterceptors(InterceptorRegistry registry) {
-                registry.addInterceptor(new CallerInterceptor());
+                registry.addInterceptor(new RequestDetailsInterceptor(service, sendHeader));
             }
         };
     }

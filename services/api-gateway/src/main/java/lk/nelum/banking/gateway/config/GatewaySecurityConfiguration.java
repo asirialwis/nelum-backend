@@ -27,8 +27,9 @@ class GatewaySecurityConfiguration {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable) // bearer tokens only; cookies are stripped
                 .authorizeExchange(auth -> auth
-                        .pathMatchers("/actuator/health/**", "/actuator/prometheus", "/api/v1/auth/**").permitAll()
-                        .pathMatchers("/api/**").hasAuthority("SCOPE_customer")
+                        .pathMatchers("/actuator/health/**", "/actuator/prometheus",
+                                "/identity-service/api/v1/auth/**").permitAll()
+                        .pathMatchers("/*/api/**").hasAuthority("SCOPE_customer")
                         .anyExchange().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();

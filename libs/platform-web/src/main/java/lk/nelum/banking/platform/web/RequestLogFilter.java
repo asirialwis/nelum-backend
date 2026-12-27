@@ -20,6 +20,7 @@ import org.springframework.web.servlet.HandlerMapping;
 public class RequestLogFilter extends OncePerRequestFilter {
 
     static final String CALLER = RequestLogFilter.class.getName() + ".caller";
+    static final String HANDLER = RequestLogFilter.class.getName() + ".handler";
     static final String ERROR_CODE = RequestLogFilter.class.getName() + ".errorCode";
     static final String ERROR_AT = RequestLogFilter.class.getName() + ".errorAt";
 
@@ -48,6 +49,7 @@ public class RequestLogFilter extends OncePerRequestFilter {
         String api = request.getMethod() + " "
                 + (pattern == null ? LogText.path(request.getRequestURI()) : pattern.toString());
         Object caller = request.getAttribute(CALLER);
+        Object handler = request.getAttribute(HANDLER); // absent when security refused the call
         Object code = request.getAttribute(ERROR_CODE);
         Object at = request.getAttribute(ERROR_AT);
 
@@ -58,6 +60,10 @@ public class RequestLogFilter extends OncePerRequestFilter {
                 .addKeyValue("status", status)
                 .addKeyValue("durationMs", millis)
                 .addKeyValue("caller", caller == null ? "anonymous" : caller);
+        if (handler != null) {
+            text.append(", handled by ").append(handler);
+            event = event.addKeyValue("handler", handler);
+        }
         if (code != null) {
             text.append(", ").append(code).append(" at ").append(at);
             event = event.addKeyValue("errorCode", code).addKeyValue("errorAt", at);
