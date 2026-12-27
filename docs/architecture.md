@@ -21,10 +21,10 @@ Identity, customer, account, payment and notification each have their own Oracle
 
 ## How a payment works
 
-1. `POST /payments/transfers` validates and stores the payment as `PENDING_AUTHORISATION`. No money moves. The
+1. `POST /payment-service/api/v1/payments/transfers` validates and stores the payment as `PENDING_AUTHORISATION`. No money moves. The
    `Idempotency-Key` header makes a double click harmless.
 2. The customer reviews it, including the real holder's name for accounts at Nelum.
-3. `POST /payments/{id}/authorise` checks a one-time code with identity-service, reserves the daily limit and sets
+3. `POST .../payments/{id}/authorise` checks a one-time code with identity-service, reserves the daily limit and sets
    `PROCESSING`.
 4. payment-service posts a journal to the ledger. Refused, for example for lack of money: `FAILED`.
 5. For another bank, the payment becomes `DEBITED` and goes to CEFTS. Accepted: `COMPLETED`. Refused: a reversing
@@ -56,6 +56,10 @@ Notifications can be late, and they must not stop payments.
 
 **Outbox instead of sending to Kafka directly.** A database commit and a Kafka send cannot be made atomic. Writing the
 event in the same transaction can. Delivery is at least once, so consumers ignore event ids they already have.
+
+**Service names in public URLs.** `/account-service/api/v1/accounts` tells a developer where to look, and a new endpoint
+needs no gateway change. The price: moving an endpoint to another service changes its URL, and outsiders can see
+how the bank is divided. A public API for other companies should hide that behind neutral paths.
 
 **No service registry.** Docker and Kubernetes already resolve service names through DNS.
 

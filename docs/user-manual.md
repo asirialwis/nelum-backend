@@ -8,7 +8,8 @@ some Spring Boot and React, and is new to banking, Kafka and Grafana.
 **Understand**
 1. [The business idea](#1-the-business-idea)
 2. [What exists today](#2-what-exists-today)
-3. [The architecture](#3-the-architecture)
+3. [The architecture](#3-the-architecture), with [the folders](#inside-one-service) and
+   [how to find the API behind a page](#from-a-page-to-the-code)
 4. [Each service in detail](#4-each-service-in-detail)
 5. [Follow one payment through the code](#5-follow-one-payment-through-the-code)
 6. [Security and encryption](#6-security-and-encryption)
@@ -166,17 +167,81 @@ network. Being able to explain that trade-off is worth a lot in interviews.
 
 ### Inside one service
 
-Every service has the same shape. Requests go down, and each layer only knows the one below it:
+Every service has the same folders, so once you know one, you know them all. This is `payment-service`:
 
 ```
-Controller    HTTP: reads the request, validates it, returns JSON
-   |
-Service       business rules: may this happen? in what order?
-   |
-Repository    database access (Spring Data JPA)
-   |
-Entity        one row of a table, with the rules that protect it
+lk.nelum.banking.payment
+  PaymentServiceApplication   starts the service
+  controller                  HTTP: reads the request, validates it, returns JSON
+  service                     business rules: may this happen? in what order?
+  repository                  database access (Spring Data JPA)
+  model                       one class per table, with the rules that protect its data
+  dto                         what goes in and out as JSON: ...Request and ...Response
+  client                      calls to other services and to CEFTS
+  messaging                   sends and receives Kafka messages
+  scheduler                   work that runs on a timer
+  config                      settings and Spring beans
 ```
+
+Some services have others: `security` (keys, tokens and one-time codes), `converter` (encrypts columns), `seed` (demo
+data), `util`. Tests use the same folders under `src/test/java`.
+
+A request goes **controller, service, repository**, and the answer comes back the same way:
+
+- A controller never uses a repository. If it needs data, a service gets it.
+- A `model` class never leaves the service as JSON. The controller turns it into a `...Response`, so adding a column
+  cannot publish it by accident.
+- `service` does not know about HTTP requests or JSON.
+
+### From a page to the code
+
+You are looking at a page and want to find the API behind it. There are three ways.
+
+**1. The "API calls" button**, bottom right on every page when the web app runs with `npm run dev`. It lists what the
+page called and what answered:
+
+```
+GET /account-service/api/v1/accounts -> 200 in 30 ms
+account-service AccountController.list
+```
+
+In IntelliJ, press Ctrl+N and type `AccountController`. You are there. The last line of each entry is the correlation
+id, for [searching the logs](#12-logs-with-grafana-loki-and-alloy).
+
+The browser's Network tab does **not** show these calls. The browser talks only to the web app, and the web app's
+server calls the bank, so that tokens never reach the browser.
+
+**2. The URL.** Read it from left to right:
+
+```
+/payment-service / api/v1 / payees
+ the service       version  the controller: PayeeController
+```
+
+- The first part is the folder in `services/`.
+- The last part is the resource. Each one has its own controller, whose `@RequestMapping` is the URL without the
+  service name. In IntelliJ, press Ctrl+Shift+F and search for `/api/v1/payees`.
+
+The gateway removes the service name, so the service itself, its logs and Swagger show `/api/v1/payees`.
+
+**3. The logs.** Every line says `handled by PayeeController.list`. This also works in production, where the button does
+not exist. See [section 12](#12-logs-with-grafana-loki-and-alloy).
+
+| Page | Calls when it opens | Calls when you act |
+|---|---|---|
+| Login | | `AuthController.encryptionKey`, `login`, `mfa` |
+| Every page | `NotificationController.recent` | Sign out: `AuthController.logout` |
+| Overview | `AccountController.list`, `transactions` | |
+| Account | `AccountController.get`, `transactions` | |
+| Transfer | `AccountController.list`, `PayeeController.list`, `BankController.list` | `PaymentController.transfer`, `authorise` |
+| Bills | `AccountController.list`, `BillerController.list` | `PaymentController.bill`, `authorise` |
+| Payees | `PayeeController.list`, `BankController.list` | `PayeeController.add`, `remove` |
+| Activity | `PaymentController.recent` | |
+| Notifications | `NotificationController.recent` | `NotificationController.markAllRead` |
+| Profile | `CustomerController.profile` | `CustomerController.changeAddress` |
+
+Going the other way, from an API to the pages that use it: search the frontend for `/payment-service/api/v1/payees`. The
+full URL is written out at every call.
 
 ### Shared code
 
@@ -191,16 +256,17 @@ the services together again.
 
 ## 4. Each service in detail
 
-Through the gateway, all public addresses start with `http://localhost:8080`. Addresses under `/internal` are for
-other services only; the gateway has no route to them.
+The tables show the address inside each service. From outside, put the gateway and the service name in front:
+`/api/v1/accounts` is `http://localhost:8080/account-service/api/v1/accounts`. Addresses under `/internal` are for other
+services only; the gateway has no route to them.
 
 ### api-gateway (8080)
 
 - [application.yml](../services/api-gateway/src/main/resources/application.yml): **start here.** The `routes` list
-  decides which path goes to which service. A path not listed cannot be reached from outside.
-- [GatewaySecurityConfiguration](../services/api-gateway/src/main/java/lk/nelum/banking/gateway/GatewaySecurityConfiguration.java):
+  sends each path to the service it starts with. A path not listed cannot be reached from outside.
+- [GatewaySecurityConfiguration](../services/api-gateway/src/main/java/lk/nelum/banking/gateway/config/GatewaySecurityConfiguration.java):
   no valid token, no entry (except sign-in).
-- [RequestLogFilter](../services/api-gateway/src/main/java/lk/nelum/banking/gateway/RequestLogFilter.java): gives every
+- [RequestLogFilter](../services/api-gateway/src/main/java/lk/nelum/banking/gateway/filter/RequestLogFilter.java): gives every
   request its correlation id.
 
 ### identity-service (8081)
@@ -217,7 +283,7 @@ Who are you, and can you prove it?
 | `POST /oauth2/token` | Gives a service its own token |
 | `GET /.well-known/jwks.json` | Public key for checking tokens |
 
-Read [AuthService](../services/identity-service/src/main/java/lk/nelum/banking/identity/AuthService.java) first.
+Read [AuthService](../services/identity-service/src/main/java/lk/nelum/banking/identity/service/AuthService.java) first.
 Tables: `users`, `mfa_challenges`, `refresh_tokens`, `auth_audit_events`.
 
 ### customer-service (8082)
@@ -229,8 +295,8 @@ Personal details. The smallest service, so the best one to read first.
 | `GET /api/v1/customers/me` | Profile, with NIC, email and phone masked |
 | `PUT /api/v1/customers/me/address` | Change the address |
 
-Look at [Customer](../services/customer-service/src/main/java/lk/nelum/banking/customer/Customer.java) and
-[PiiConverters](../services/customer-service/src/main/java/lk/nelum/banking/customer/PiiConverters.java) to see how a
+Look at [Customer](../services/customer-service/src/main/java/lk/nelum/banking/customer/model/Customer.java) and
+[PiiConverters](../services/customer-service/src/main/java/lk/nelum/banking/customer/converter/PiiConverters.java) to see how a
 field becomes encrypted without the rest of the code noticing. Table: `customers`.
 
 ### account-service (8083)
@@ -244,9 +310,9 @@ The heart of the bank: accounts and the ledger.
 | `POST /internal/v1/journals` | Post a balanced journal |
 | `GET /internal/v1/accounts/{accountNumber}` | Does this account exist, and whose is it? |
 
-[LedgerService](../services/account-service/src/main/java/lk/nelum/banking/account/LedgerService.java) is the only code
+[LedgerService](../services/account-service/src/main/java/lk/nelum/banking/account/service/LedgerService.java) is the only code
 that changes a balance. Its test,
-[LedgerIT](../services/account-service/src/test/java/lk/nelum/banking/account/LedgerIT.java), shows what must never
+[LedgerIT](../services/account-service/src/test/java/lk/nelum/banking/account/service/LedgerIT.java), shows what must never
 break. Tables: `accounts`, `journals`, `ledger_entries`.
 
 ### payment-service (8084)
@@ -275,8 +341,8 @@ Tables: `payments`, `payees`, `banks`, `billers`, `daily_usage`, `outbox_events`
 ### notification-service (8085)
 
 Listens to Kafka and turns events into messages.
-[PaymentEventListener](../services/notification-service/src/main/java/lk/nelum/banking/notification/PaymentEventListener.java)
-is where SMS and email would be added. Endpoints: `GET /api/v1/notifications`, `POST /api/v1/notifications/read`.
+[PaymentEventListener](../services/notification-service/src/main/java/lk/nelum/banking/notification/messaging/PaymentEventListener.java)
+receives them, and `NotificationService` is where SMS and email would be added. Endpoints: `GET /api/v1/notifications`, `POST /api/v1/notifications/read`.
 Table: `notifications`.
 
 ---
@@ -774,7 +840,7 @@ not: **Dashboards** in the left menu, then **Nelum requests**.
 ### How to read a log line
 
 ```
-payment-service  POST /api/v1/payments/transfers -> 503 in 185 ms, called by user a000...0002, SERVICE_UNAVAILABLE at LedgerClient.find:37
+payment-service  POST /api/v1/payments/transfers -> 503 in 185 ms, called by user a000...0002, handled by PaymentController.transfer, SERVICE_UNAVAILABLE at LedgerClient.find:37
 ```
 
 | Part | Meaning |
@@ -784,6 +850,7 @@ payment-service  POST /api/v1/payments/transfers -> 503 in 185 ms, called by use
 | `503` | Result. 2xx worked, 4xx was refused, 5xx is broken |
 | `185 ms` | How long it took |
 | `called by user ...` | Who called. For internal calls: `service payment-service` |
+| `handled by PaymentController.transfer` | The Java method that received the call. Missing if security refused it first |
 | `SERVICE_UNAVAILABLE` | Error code |
 | `at LedgerClient.find:37` | Class, method and **line number**. Open it in IntelliJ |
 
@@ -1107,7 +1174,7 @@ Work in way B, with payment-service running from IntelliJ.
 git switch -c feature/daily-limit
 ```
 
-**1. Repository.** In `PaymentRepository`, before the last `}`:
+**1. Repository.** In `repository/PaymentRepository`, before the last `}`:
 
 ```java
     @Query(nativeQuery = true, value = """
@@ -1115,10 +1182,10 @@ git switch -c feature/daily-limit
     Optional<BigDecimal> findUsedLimit(String customerId, LocalDate day);
 ```
 
-**2. Test first.** Create `PaymentStoreTest` next to `PaymentProcessorTest`:
+**2. Test first.** Create `PaymentStoreTest` next to `PaymentProcessorTest`, in the `service` folder of the tests:
 
 ```java
-package lk.nelum.banking.payment;
+package lk.nelum.banking.payment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -1132,6 +1199,8 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import lk.nelum.banking.payment.config.PaymentProperties;
+import lk.nelum.banking.payment.repository.PaymentRepository;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -1156,51 +1225,66 @@ class PaymentStoreTest {
 
 It does not compile yet, because `dailyLimit` is missing. That is the point: the test says what you want.
 
-**3. Business logic.** In `PaymentStore`, above `create` (and import `java.math.BigDecimal`):
+**3. The answer.** Create `dto/DailyLimitResponse`:
 
 ```java
-    public record DailyLimit(BigDecimal limit, BigDecimal used, BigDecimal remaining) {
-    }
+package lk.nelum.banking.payment.dto;
 
+import java.math.BigDecimal;
+
+public record DailyLimitResponse(BigDecimal limit, BigDecimal used, BigDecimal remaining) {
+}
+```
+
+**4. Business logic.** In `service/PaymentStore`, above `create`. IntelliJ adds the imports with Alt+Enter:
+
+```java
     @Transactional(readOnly = true)
-    public DailyLimit dailyLimit(UUID customerId) {
+    public DailyLimitResponse dailyLimit(UUID customerId) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), BANK_ZONE);
         BigDecimal used = payments.findUsedLimit(customerId.toString(), today).orElse(BigDecimal.ZERO);
-        return new DailyLimit(properties.dailyLimit(), used, properties.dailyLimit().subtract(used));
+        return new DailyLimitResponse(properties.dailyLimit(), used, properties.dailyLimit().subtract(used));
     }
 ```
 
-Run the test. Green.
-
-**4. Endpoint.** In `PaymentController`, add a `PaymentStore store` field, set it in the constructor, and:
+Run the test. Green. Then let `service/PaymentService` offer it, above `findOwn`, because that is the class the
+controller knows:
 
 ```java
-    @GetMapping("/payments/daily-limit")
-    PaymentStore.DailyLimit dailyLimit(@AuthenticationPrincipal Jwt jwt) {
-        return store.dailyLimit(CurrentCustomer.from(jwt).customerId());
+    public DailyLimitResponse dailyLimit(UUID customerId) {
+        return store.dailyLimit(customerId);
+    }
+```
+
+**5. Endpoint.** In `controller/PaymentController`:
+
+```java
+    @GetMapping("/daily-limit")
+    DailyLimitResponse dailyLimit(@AuthenticationPrincipal Jwt jwt) {
+        return payments.dailyLimit(CurrentCustomer.from(jwt).customerId());
     }
 ```
 
 The customer comes from the token, so nobody can ask for someone else's limit. The gateway needs no change, because
-`/api/v1/payments/**` already goes to this service. Restart payment-service.
+everything under `/payment-service/api/` already goes to this service. Restart payment-service.
 
-**5. Frontend type.** At the end of `src/lib/types.ts`:
+**6. Frontend type.** At the end of `src/lib/types.ts`:
 
 ```ts
 export type DailyLimit = { limit: number; used: number; remaining: number };
 ```
 
-**6. Page.** In `src/app/(bank)/transfer/page.tsx`, load it with the other data and show it:
+**7. Page.** In `src/app/(bank)/transfer/page.tsx`, load it with the other data and show it:
 
 ```tsx
 import { formatMoney } from "@/lib/format";
 import type { Account, Bank, DailyLimit, Payee } from "@/lib/types";
 
   const [accounts, payees, banks, limit, { payee }] = await Promise.all([
-    api<Account[]>("/accounts"),
-    api<Payee[]>("/payees"),
-    api<Bank[]>("/banks"),
-    api<DailyLimit>("/payments/daily-limit"),
+    api<Account[]>("/account-service/api/v1/accounts"),
+    api<Payee[]>("/payment-service/api/v1/payees"),
+    api<Bank[]>("/payment-service/api/v1/banks"),
+    api<DailyLimit>("/payment-service/api/v1/payments/daily-limit"),
     searchParams,
   ]);
 
@@ -1208,9 +1292,10 @@ import type { Account, Bank, DailyLimit, Payee } from "@/lib/types";
       <p className="mb-4 text-muted">You can send {formatMoney(limit.remaining)} more today.</p>
 ```
 
-**7. Check it.** Open the Transfer page, make a payment, come back. The number went down by the amount.
+**8. Check it.** Open the Transfer page. The "API calls" button shows `PaymentController.dailyLimit`. Make a payment, come
+back. The number went down by the amount.
 
-**8. Finish.** Run all checks, commit, push and open a pull request ([section 16](#16-git-and-the-pipeline)).
+**9. Finish.** Run all checks, commit, push and open a pull request ([section 16](#16-git-and-the-pipeline)).
 
 ```bash
 ./mvnw verify                                                        # backend
@@ -1252,7 +1337,7 @@ exception). They are not the same.
 3. Choose a port. Add a schema in `infra/oracle/01-create-service-schemas.sh`. That script only runs on an empty
    database, so create the user by hand on yours ([SQL](#oracle)).
 4. Add its password to `scripts/bootstrap-dev.sh` and your `.env`.
-5. Add its route to the gateway's `application.yml`.
+5. Add its route to the gateway's `application.yml`, starting with the service name like the others.
 6. Add it to `compose.yaml`, `scripts/dev.sh` and `.run`, and to the certificate list in `bootstrap-dev.sh`.
 
 First ask whether it needs its own data and its own release schedule. If not, it belongs in an existing service.
@@ -1471,6 +1556,7 @@ If you only want a fresh database, keep `.env` and `certs` and run just the firs
 | **UUID** | A random id that does not repeat |
 | **Virtual threads** | Lightweight Java threads, switched on in all services |
 | **Way A, B, C** | The three ways to run this project, [section 7](#7-three-ways-to-run-it) |
+| **X-Handled-By** | Response header, in development only: the service and Java method that answered |
 | **X-Correlation-Id** | The response header with the correlation id |
 | **YAML** | The format of the settings files |
 | **Zero trust** | Every service checks every request, wherever it comes from |

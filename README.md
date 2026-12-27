@@ -55,6 +55,12 @@ wait for the next one between signing in and paying. Five wrong attempts lock a 
 Transfers to another bank go to a simulator: account numbers ending in `0000` are refused and the money comes back;
 those ending in `9999` time out first and finish about a minute later.
 
+### URLs
+
+A public URL starts with the service that answers it: `/payment-service/api/v1/payees` is `PayeeController` in
+`services/payment-service`. The web app in development mode has an "API calls" button that shows this for each page. See
+[From a page to the code](docs/user-manual.md#from-a-page-to-the-code).
+
 ### API docs
 
 In development each service has Swagger UI, for example <http://localhost:8083/swagger-ui.html>.
@@ -88,7 +94,8 @@ With `./scripts/dev.sh` the logs are plain files instead, in `target/logs`. Sear
 ```
 libs/platform-crypto   field encryption, blind index
 libs/platform-web      token checks, error format, correlation ids, shared defaults, mTLS profile
-services/*             one Spring Boot application each
+services/*             one Spring Boot application each, all with the same packages:
+                       controller, service, repository, model, dto, config, ...
 infra/oracle           creates one schema per service
 scripts                secrets, dev runner, one-time codes, smoke test
 docs                   start with architecture.md
